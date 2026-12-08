@@ -1158,9 +1158,13 @@ class WindowsCollector(BaseCollector):
     def try_elevate(self, port: int, replace_token: str = "") -> tuple[bool, str]:
         if self.is_elevated():
             return False, "Already running with Administrator privileges."
-        replace_args = f"--port 0 --replace-port {int(port)}"
-        if replace_token:
-            replace_args += f' --replace-token "{replace_token}"'
+        if port > 0:
+            replace_args = f"--web --port 0 --replace-port {int(port)}"
+            if replace_token:
+                replace_args += f' --replace-token "{replace_token}"'
+        else:
+            replace_args = ""
+
         if getattr(sys, "frozen", False):
             target = sys.executable
             params = replace_args
@@ -1168,9 +1172,9 @@ class WindowsCollector(BaseCollector):
             target = sys.executable
             script_path = os.path.abspath(sys.argv[0])
             if os.path.basename(script_path) == "__main__.py":
-                params = f"-m drive_sentinel {replace_args}"
+                params = f"-m drive_sentinel {replace_args}".strip()
             else:
-                params = f'"{script_path}" {replace_args}'
+                params = f'"{script_path}" {replace_args}'.strip()
         ret = self._shell32.ShellExecuteW(None, "runas", target, params, None, 1)
         if int(ret) > 32:
             return True, "Kernel ETW Admin window launching — this Standard window will close automatically."

@@ -46,10 +46,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="drive-sentinel",
         description="Drive Sentinel — Windows x64 / cross-platform drive write & bad-actor monitor.",
     )
-    parser.add_argument("--port", type=int, default=8765, help="Local port (0 for ephemeral, default 8765)")
+    parser.add_argument(
+        "--web",
+        action="store_true",
+        help="Use legacy local HTTP/browser dashboard instead of native standalone desktop UI",
+    )
+    parser.add_argument("--port", type=int, default=8765, help="Local HTTP port in --web mode (0 for ephemeral, default 8765)")
     parser.add_argument("--interval", type=float, default=1.0, help="Sampling interval in seconds (default 1.0)")
     parser.add_argument("--idle-threshold", type=float, default=60.0, help="User idle threshold in seconds (default 60)")
-    parser.add_argument("--no-browser", action="store_true", help="Start server without opening a browser/app window")
+    parser.add_argument("--no-browser", action="store_true", help="Implies --web: start HTTP server without opening a browser window")
     parser.add_argument(
         "--keep-alive",
         action="store_true",
@@ -69,6 +74,20 @@ def main(argv: list[str] | None = None) -> int:
         idle_threshold_s=args.idle_threshold,
     )
     monitor.start()
+
+    use_web = bool(args.web or args.no_browser)
+    if not use_web:
+        _, mode_label = monitor.collector.get_telemetry_mode()
+        _safe_print(f"Drive Sentinel ({monitor.collector.platform_name} / {mode_label}) starting native desktop window")
+        try:
+            from .gui import run_native_gui
+
+            run_native_gui(monitor)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            monitor.stop()
+        return 0
 
     srv, port = start_server(monitor, port=args.port, on_shutdown=stop_ev.set)
     url = f"http://127.0.0.1:{port}/"

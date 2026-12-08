@@ -18,13 +18,13 @@ Rather than writing a one-off NVIDIA script, **Drive Sentinel** was built to mon
 
 ---
 
-## Download & Quick Start (Windows x64 — v1.0)
+## Download & Quick Start (Windows x64 — v1.2)
 
 1. Go to the [**Releases**](https://github.com/B1tBr34k3r/drive-sentinel/releases) page and download **`DriveSentinel.exe`** (latest release).
-2. Double-click **`DriveSentinel.exe`** (no Python install or `pip` packages needed).
-3. It opens in a clean standalone dark-mode app window (`Edge`/`Chrome`/`Brave` `--app` mode, or your default browser).
+2. Double-click **`DriveSentinel.exe`** (no Python install, `pip` packages, **Microsoft Edge**, **WebView2**, or external browser required).
+3. It opens directly as its own native Windows dark-mode desktop window (Tk 9.0 + Windows 11 dark titlebar).
 4. *(Recommended)* Click **`Enable Kernel Mode (Admin)`** in the top bar and approve UAC to unlock **Resource Monitor (`resmon`)–grade Kernel ETW Disk I/O** and full file-path attribution across protected services.
-5. Click **`Quit`** in the top-right bar to stop the background monitor cleanly (or close the window and it auto-exits after 12 seconds).
+5. Close the window or click **`Quit`** in the top-right bar to stop monitoring cleanly (optional legacy browser UI remains available via `--web`).
 
 ---
 
@@ -49,11 +49,12 @@ Each process is tracked safely by `(pid, create_time)` (surviving PID reuse) in 
 - **`PIPE_OR_CACHED`:** In Standard mode, if a process shows high logical I/O while real `PhysicalDisk(_Total)` writes are `< 24 KB/s`, Drive Sentinel tags it `PIPE_OR_CACHED` instead of falsely alarming on pipe/IPC or RAM-cached activity.
 - **`SELF` & `KERNEL` Exclusions:** Both the PyInstaller bootloader parent PID and worker PID are tagged `SELF` and excluded from alerts; kernel placeholders (`PID 0` / `PID 4`) are tagged `KERNEL`.
 
-### 3. Away-for-Hours Forensics & Sustained Wear Baseline (v1.1)
+### 3. Away-for-Hours Forensics & Sustained Wear Baseline (v1.1 / v1.2)
 
 - **Sustained SSD Wear & TBW Baseline Panel:** Uses rolling 5-minute and session averages (not instantaneous bursts) to compare your system against clear thresholds (**OK** `< 256 KB/s` ≈ `< 22 GB/day`, **Watch** `256 KB/s – 1 MB/s`, **Harmful** `> 1 MB/s` ≈ `> 86 GB/day`), projecting daily/monthly/yearly TBW consumption and years to consume a 600 TBW SSD rating.
 - **Session Offenders & Heavy Writers Ledger (`SessionOffender`):** Retains every flagged bad actor or heavy writer (`>= 50 MB` total) in RAM for the whole session — even after it stops writing or **`EXITED`** hours earlier — tracking **Total Written**, **Idle Written**, **High-Write Duration** (exact active time spent writing heavily), **Peak Rate**, and written file paths.
 - **Multi-Hour Chart Toggle:** Switch seamlessly between **`5m Live (1s)`** and **`6h History (30s avg)`** without leaving the dashboard.
+- **Zero Browser Dependency (v1.2):** Runs natively as a standalone Tk 9.0 Windows dark-mode desktop GUI (`gui.py`) with zero `msedge.exe` / WebView2 processes, while preserving the local HTTP/SSE web UI behind `--web`.
 
 ### 3. Zero Self-Harm RAM-Only Design
 
@@ -78,12 +79,13 @@ Drive Sentinel/
 ├── scripts/
 │   └── build_executable.py         # Builds dist/DriveSentinel.exe (PyInstaller) & dist/drive-sentinel.pyz
 ├── drive_sentinel/
-│   ├── cli.py                      # CLI flags, auto-exit watchdog & Admin handoff
+│   ├── cli.py                      # CLI flags, native GUI vs `--web` entrypoint & Admin handoff
+│   ├── gui.py                      # Standalone native Tk 9.0 dark-mode desktop GUI (no Edge/browser)
 │   ├── models.py                   # DriveInfo, RawProcessIO, ProcessView, ProcessInspection, BadActorEvent
 │   ├── detector.py                 # BadActorDetector scoring (SSD_EATER, LOG_LOOP, IDLE_HAMMER, PIPE_OR_CACHED)
 │   ├── monitor.py                  # 1 Hz RAM-only sampling loop, SSE push & JSON/CSV export
-│   ├── server.py                   # Pure-stdlib HTTP + SSE server with SO_EXCLUSIVEADDRUSE & CSRF checks
-│   ├── launcher.py                 # Standalone Edge/Chrome/Brave `--app` window launcher
+│   ├── server.py                   # Optional `--web` HTTP + SSE server with SO_EXCLUSIVEADDRUSE & CSRF checks
+│   ├── launcher.py                 # Optional `--web` browser app window launcher
 │   ├── collectors/
 │   │   ├── base.py                 # BaseCollector + file delta stat checker (`measure_file_deltas`)
 │   │   ├── windows.py              # Windows x64 PDH, Storage IOCTLs, NtQuerySystemInformation & handle probe
@@ -118,9 +120,11 @@ python run.py
 #### Useful CLI Flags
 
 ```powershell
-python run.py --port 8765 --interval 1.0 --idle-threshold 60
-python run.py --no-browser   # Run headless HTTP/SSE server only
-python run.py --keep-alive   # Keep running after UI window closes
+python run.py                              # Launch native standalone desktop window (zero browser)
+python run.py --interval 1.0 --idle-threshold 60
+python run.py --web --port 8765            # Optional browser dashboard mode
+python run.py --web --no-browser           # Headless HTTP/SSE server only
+python run.py --web --keep-alive           # Keep HTTP server running after browser closes
 ```
 
 ### Build Executables
