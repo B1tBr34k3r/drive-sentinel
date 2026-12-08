@@ -1,0 +1,23 @@
+# Python caches & packaging artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+*.spec
+
+# Environments & test caches
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS & editor files
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/

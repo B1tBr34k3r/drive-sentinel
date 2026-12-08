@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "drive-sentinel"
+version = "1.0.0"
+description = "Cross-platform zero-dependency drive write and bad-acting process monitor."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+build = ["pyinstaller>=6.0"]
+
+[project.scripts]
+drive-sentinel = "drive_sentinel.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["drive_sentinel*"]
+
+[tool.setuptools.package-data]
+"drive_sentinel.web" = ["*.html", "*.css", "*.js", "*.ico", "*.png"]

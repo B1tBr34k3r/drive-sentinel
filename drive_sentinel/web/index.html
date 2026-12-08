@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drive Sentinel — SSD &amp; Bad-Actor Disk Monitor</title>
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="logo-badge" aria-hidden="true">
+          <img src="/icon.png" alt="Drive Sentinel" width="38" height="38" />
+        </div>
+        <div>
+          <div class="brand-row">
+            <h1>Drive Sentinel</h1>
+            <span id="osBadge" class="chip chip-muted">Detecting OS...</span>
+            <span id="elevBadge" class="chip chip-warn">Standard Mode</span>
+            <button id="elevateBtn" class="btn btn-sm btn-accent hidden" title="Relaunch as Admin to enable real-time Kernel ETW Disk I/O (Resource Monitor accuracy) + live file paths">
+              Enable Kernel Mode (Admin)
+            </button>
+          </div>
+          <p class="subtitle">
+            Zero-write SSD monitor &middot;
+            <span id="selfOverhead" class="mono">Self writes: 0 B/s</span>
+            &middot;
+            <span id="connStatus" class="status-dot">Connecting...</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <label class="control-group">
+          <span>Idle After</span>
+          <select id="idleSelect">
+            <option value="15">15s</option>
+            <option value="30">30s</option>
+            <option value="60" selected>60s</option>
+            <option value="180">3m</option>
+          </select>
+        </label>
+        <label class="control-group">
+          <span>Interval</span>
+          <select id="intervalSelect">
+            <option value="0.5">0.5s</option>
+            <option value="1" selected>1s</option>
+            <option value="2">2s</option>
+          </select>
+        </label>
+        <button id="forceIdleBtn" class="btn btn-sm btn-ghost" title="Pretend user is idle right now to test idle-hammer detection">
+          Simulate Idle: OFF
+        </button>
+        <div class="btn-group">
+          <a href="/api/export?format=json" class="btn btn-sm btn-ghost" download>Export JSON</a>
+          <a href="/api/export?format=csv" class="btn btn-sm btn-ghost" download>Export CSV</a>
+          <button id="quitBtn" class="btn btn-sm btn-ghost" title="Stop Drive Sentinel background monitor and close">Quit</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="kpi-card kpi-write">
+        <div class="kpi-label" id="kpiWriteLabel">Physical SSD Write Rate</div>
+        <div id="kpiWriteRate" class="kpi-value mono">0 B/s</div>
+        <div id="kpiSessionWrite" class="kpi-sub mono">0% active · 0 IOPS</div>
+      </div>
+      <div class="kpi-card kpi-read">
+        <div class="kpi-label" id="kpiReadLabel">Physical SSD Read Rate</div>
+        <div id="kpiReadRate" class="kpi-value mono">0 B/s</div>
+        <div id="kpiProcCount" class="kpi-sub mono">0 processes tracked</div>
+      </div>
+      <div class="kpi-card kpi-idle">
+        <div class="kpi-label">Input / Idle State</div>
+        <div id="kpiIdleState" class="kpi-value">ACTIVE</div>
+        <div id="kpiIdleSub" class="kpi-sub mono">Last input: 0s ago</div>
+      </div>
+      <div class="kpi-card kpi-alert">
+        <div class="kpi-label">SSD Eaters &amp; Bad Actors</div>
+        <div id="kpiFlagged" class="kpi-value mono">0</div>
+        <div id="kpiWatchSub" class="kpi-sub mono">0 SSD eaters · 0 watch</div>
+      </div>
+    </section>
+
+    <section id="drivesBar" class="drives-grid"></section>
+
+    <section class="panel chart-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Live Physical Disk Throughput Timeline</h2>
+          <p class="panel-sub">Real SSD hardware write &amp; read activity. Shaded amber bands mark idle intervals &mdash; activity here flags background SSD burners.</p>
+        </div>
+        <div class="legend">
+          <span class="leg-item"><i class="dot dot-write"></i>SSD Write/s</span>
+          <span class="leg-item"><i class="dot dot-read"></i>SSD Read/s</span>
+          <span class="leg-item"><i class="dot dot-idle"></i>User Idle</span>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="throughputChart"></canvas>
+        <div id="chartTooltip" class="chart-tooltip hidden"></div>
+      </div>
+    </section>
+
+    <section class="split-grid">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>SSD Eaters &amp; Bad-Acting Processes</h2>
+            <p class="panel-sub">Differentiates processes visibly burning SSD bandwidth from tiny-op log loops, idle hammers, and pipe/RAM-only I/O.</p>
+          </div>
+          <span id="suspectCountBadge" class="chip chip-muted">0 flagged</span>
+        </div>
+        <div id="suspectList" class="suspect-list">
+          <div class="empty-state">Observing baseline I/O... processes need ~5&ndash;12 samples to confirm SSD eaters and persistent loops.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Incident Log &amp; Allowlist</h2>
+            <p class="panel-sub">Stored strictly in memory (zero SSD writes). Export whenever needed.</p>
+          </div>
+        </div>
+        <div id="allowlistBar" class="allowlist-bar hidden"></div>
+        <div id="eventFeed" class="event-feed">
+          <div class="empty-state">No warning or critical write anomalies recorded yet this session.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header table-header">
+        <div>
+          <h2>Live Process Disk I/O</h2>
+          <p class="panel-sub">Click any row or <strong>Inspect</strong> to view executable path, command line, and live modified disk files.</p>
+        </div>
+        <div class="table-controls">
+          <input id="searchInput" type="search" placeholder="Filter name, PID, drive, or path..." />
+          <label class="toggle-check">
+            <input id="ssdEatersOnlyCheck" type="checkbox" />
+            <span>SSD Eaters only</span>
+          </label>
+          <label class="toggle-check">
+            <input id="onlyActiveCheck" type="checkbox" checked />
+            <span>Active / Flagged only</span>
+          </label>
+          <label class="toggle-check">
+            <input id="hideKernelCheck" type="checkbox" />
+            <span>Hide Kernel</span>
+          </label>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="procTable">
+          <thead>
+            <tr>
+              <th data-sort="name">Process &amp; Target</th>
+              <th data-sort="score" class="num sorted-desc">Score</th>
+              <th data-sort="ssd_share_pct" class="num">SSD %</th>
+              <th data-sort="write_bps" class="num">Write / s</th>
+              <th data-sort="avg_write_bps_1m" class="num">1m Avg Write</th>
+              <th data-sort="projected_gb_day" class="num">Est. GB/Day</th>
+              <th data-sort="write_ops_sec" class="num">Write Ops/s</th>
+              <th data-sort="write_duty_cycle" class="num">Duty %</th>
+              <th data-sort="session_write_bytes" class="num">Session Written</th>
+              <th data-sort="idle_write_bytes" class="num">Idle Written</th>
+              <th class="actions-col">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="procTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Process / File Inspector Modal -->
+  <div id="inspectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalTitle">Process Inspector</h3>
+          <p id="modalSub" class="mono panel-sub"></p>
+        </div>
+        <button id="closeModalBtn" class="btn btn-sm btn-ghost">&times; Close</button>
+      </div>
+      <div id="modalBody" class="modal-body">
+        <div class="empty-state">Inspecting open handles &amp; measuring file changes...</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
