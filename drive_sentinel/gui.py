@@ -25,9 +25,10 @@ BG_ROOT = "#0b0f17"
 BG_PANEL = "#111827"
 BG_CARD = "#151e2e"
 BG_ELEVATED = "#1a2538"
+BG_ELEVATED_HOVER = "#233149"
 BG_INPUT = "#0d1320"
-BORDER = "#243147"
-BORDER_BRIGHT = "#334663"
+BORDER = "#1a2436"
+BORDER_BRIGHT = "#26344d"
 
 TEXT_PRIMARY = "#e5edf8"
 TEXT_MUTED = "#90a4c0"
@@ -172,7 +173,7 @@ def format_baseline_metrics(baseline: dict[str, Any]) -> dict[str, Any]:
         "sustained_read": fmt_rate(sustained_r),
         "session_avg_write": fmt_rate(session_avg_w),
         "session_total_write": fmt_bytes(session_tot_w),
-        "tbw_projection": f"{gb_day:.1f} GB/day  |  {tb_mo:.2f} TB/mo  |  {tb_yr:.2f} TB/yr",
+        "tbw_projection": f"{gb_day:.1f} GB/d · {tb_mo:.2f} TB/m · {tb_yr:.2f} TB/y",
         "endurance": endurance_str,
         "summary": str(baseline.get("health_summary") or ""),
         "ratio": ratio,
@@ -298,7 +299,7 @@ class ProcessInspectorDialog(tk.Toplevel):
         self._load_async()
 
     def _build_widgets(self) -> None:
-        top = tk.Frame(self, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
+        top = tk.Frame(self, bg=BG_PANEL, highlightthickness=0, padx=14, pady=12)
         top.pack(fill="x", padx=12, pady=(12, 8))
 
         header_row = tk.Frame(top, bg=BG_PANEL)
@@ -324,6 +325,8 @@ class ProcessInspectorDialog(tk.Toplevel):
             activeforeground=TEXT_PRIMARY,
             relief="flat",
             bd=0,
+            highlightthickness=0,
+            takefocus=0,
             padx=10,
             pady=4,
             cursor="hand2",
@@ -339,6 +342,8 @@ class ProcessInspectorDialog(tk.Toplevel):
             activeforeground=TEXT_PRIMARY,
             relief="flat",
             bd=0,
+            highlightthickness=0,
+            takefocus=0,
             padx=10,
             pady=4,
             cursor="hand2",
@@ -354,6 +359,8 @@ class ProcessInspectorDialog(tk.Toplevel):
             activeforeground=TEXT_PRIMARY,
             relief="flat",
             bd=0,
+            highlightthickness=0,
+            takefocus=0,
             padx=10,
             pady=4,
             cursor="hand2",
@@ -382,7 +389,7 @@ class ProcessInspectorDialog(tk.Toplevel):
             wraplength=860,
         )
 
-        body = tk.Frame(self, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=10)
+        body = tk.Frame(self, bg=BG_PANEL, highlightthickness=0, padx=10, pady=10)
         body.pack(fill="both", expand=True, padx=12, pady=(0, 12))
 
         cols = ("mode", "path", "size", "delta", "flags")
@@ -488,7 +495,7 @@ class DriveSentinelGUI:
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
         win_w = min(1440, max(1060, int(sw * 0.90)))
-        win_h = min(900, max(700, int(sh * 0.88)))
+        win_h = min(960, max(700, int(sh * 0.90)))
         pos_x = max(0, (sw - win_w) // 2)
         pos_y = max(0, (sh - win_h) // 2)
         self.root.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
@@ -520,10 +527,10 @@ class DriveSentinelGUI:
 
         self._drive_card_frames: list[tk.Frame] = []
         self._drive_card_widgets: dict[str, dict[str, Any]] = {}
-        self._offender_sig: tuple[Any, ...] = ()
-        self._active_eaters_sig: tuple[Any, ...] = ()
-        self._events_sig: tuple[Any, ...] = ()
-        self._allowlist_sig: tuple[str, ...] = ()
+        self._offender_sig: tuple[Any, ...] | None = None
+        self._active_eaters_sig: tuple[Any, ...] | None = None
+        self._events_sig: tuple[Any, ...] | None = None
+        self._allowlist_sig: tuple[str, ...] | None = None
         self._status_clear_after_id: str | None = None
 
         self._setup_styles()
@@ -566,39 +573,82 @@ class DriveSentinelGUI:
         except Exception:
             pass
 
-        style.configure(".", background=BG_ROOT, foreground=TEXT_PRIMARY, font=(FONT_FAMILY, 9))
-        style.configure("TFrame", background=BG_ROOT)
-        style.configure("Panel.TFrame", background=BG_PANEL)
+        # Ensure dropdown menus match dark theme
+        self.root.option_add("*TCombobox*Listbox.background", BG_CARD)
+        self.root.option_add("*TCombobox*Listbox.foreground", TEXT_PRIMARY)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", ACCENT_CYAN_DARK)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", TEXT_PRIMARY)
+        self.root.option_add("*TCombobox*Listbox.borderWidth", 0)
+        self.root.option_add("*TCombobox*Listbox.highlightThickness", 0)
 
-        # Notebook tabs
+        style.configure(".", background=BG_ROOT, foreground=TEXT_PRIMARY, font=(FONT_FAMILY, 9))
+        style.configure("TFrame", background=BG_ROOT, borderwidth=0)
+        style.configure("Panel.TFrame", background=BG_PANEL, borderwidth=0)
+
+        # Notebook & Tabs: strip all focus dashes and clam 3D light bevels
         style.configure(
             "Sentinel.TNotebook",
             background=BG_ROOT,
             borderwidth=0,
-            tabmargins=[0, 4, 0, 0],
+            lightcolor=BG_ROOT,
+            darkcolor=BG_ROOT,
+            bordercolor=BG_ROOT,
+            tabmargins=[0, 2, 0, 4],
+        )
+        style.layout(
+            "Sentinel.TNotebook.Tab",
+            [
+                (
+                    "Notebook.tab",
+                    {
+                        "sticky": "nswe",
+                        "children": [
+                            (
+                                "Notebook.padding",
+                                {
+                                    "side": "top",
+                                    "sticky": "nswe",
+                                    "children": [("Notebook.label", {"side": "top", "sticky": ""})],
+                                },
+                            )
+                        ],
+                    },
+                )
+            ],
         )
         style.configure(
             "Sentinel.TNotebook.Tab",
             background=BG_PANEL,
             foreground=TEXT_MUTED,
-            padding=[14, 7],
+            padding=[16, 8],
             borderwidth=0,
+            lightcolor=BG_PANEL,
+            darkcolor=BG_PANEL,
+            bordercolor=BG_ROOT,
+            focuscolor=BG_ELEVATED,
             font=(FONT_FAMILY, 10, "bold"),
         )
         style.map(
             "Sentinel.TNotebook.Tab",
             background=[("selected", BG_ELEVATED), ("active", BG_CARD)],
             foreground=[("selected", ACCENT_CYAN), ("active", TEXT_PRIMARY)],
+            lightcolor=[("selected", BG_ELEVATED), ("active", BG_CARD)],
+            darkcolor=[("selected", BG_ELEVATED), ("active", BG_CARD)],
         )
 
-        # Treeview
+        # Treeview: strip outer box border and column heading bevel lines
+        style.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
         style.configure(
             "Treeview",
             background=BG_PANEL,
             fieldbackground=BG_PANEL,
             foreground=TEXT_PRIMARY,
             borderwidth=0,
-            rowheight=26,
+            lightcolor=BG_PANEL,
+            darkcolor=BG_PANEL,
+            bordercolor=BG_PANEL,
+            focuscolor=ACCENT_CYAN_DARK,
+            rowheight=28,
             font=(FONT_FAMILY, 9),
         )
         style.map(
@@ -606,13 +656,32 @@ class DriveSentinelGUI:
             background=[("selected", ACCENT_CYAN_DARK)],
             foreground=[("selected", TEXT_PRIMARY)],
         )
+        style.layout(
+            "Treeview.Heading",
+            [
+                ("Treeheading.cell", {"sticky": "nswe"}),
+                (
+                    "Treeheading.padding",
+                    {
+                        "sticky": "nswe",
+                        "children": [
+                            ("Treeheading.image", {"side": "right", "sticky": ""}),
+                            ("Treeheading.text", {"sticky": "we"}),
+                        ],
+                    },
+                ),
+            ],
+        )
         style.configure(
             "Treeview.Heading",
             background=BG_CARD,
             foreground=TEXT_MUTED,
-            borderwidth=1,
+            borderwidth=0,
+            lightcolor=BG_CARD,
+            darkcolor=BG_CARD,
+            bordercolor=BG_PANEL,
             relief="flat",
-            padding=[6, 6],
+            padding=[8, 7],
             font=(FONT_FAMILY, 9, "bold"),
         )
         style.map(
@@ -620,22 +689,60 @@ class DriveSentinelGUI:
             background=[("active", BG_ELEVATED)],
             foreground=[("active", TEXT_PRIMARY)],
         )
+        try:
+            style.layout(
+                "Treeview.Item",
+                [
+                    (
+                        "Treeitem.padding",
+                        {
+                            "sticky": "nswe",
+                            "children": [
+                                ("Treeitem.indicator", {"side": "left", "sticky": ""}),
+                                ("Treeitem.image", {"side": "left", "sticky": ""}),
+                                ("Treeitem.text", {"side": "left", "sticky": ""}),
+                            ],
+                        },
+                    )
+                ],
+            )
+        except Exception:
+            pass
 
-        # Scrollbars
-        style.configure(
+        # Scrollbars: flat arrowless dark pill bars (zero white disabled/classic blocks)
+        style.layout(
             "Vertical.TScrollbar",
-            background=BG_ELEVATED,
-            troughcolor=BG_INPUT,
-            borderwidth=0,
-            arrowcolor=TEXT_MUTED,
+            [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [("Vertical.Scrollbar.thumb", {"expand": 1, "sticky": "nswe"})]})],
         )
-        style.configure(
+        style.layout(
             "Horizontal.TScrollbar",
-            background=BG_ELEVATED,
-            troughcolor=BG_INPUT,
-            borderwidth=0,
-            arrowcolor=TEXT_MUTED,
+            [("Horizontal.Scrollbar.trough", {"sticky": "we", "children": [("Horizontal.Scrollbar.thumb", {"expand": 1, "sticky": "nswe"})]})],
         )
+        for orient in ("Vertical.TScrollbar", "Horizontal.TScrollbar", "TScrollbar"):
+            style.configure(
+                orient,
+                background=BG_ELEVATED,
+                troughcolor=BG_PANEL,
+                bordercolor=BG_PANEL,
+                lightcolor=BG_ELEVATED,
+                darkcolor=BG_ELEVATED,
+                arrowcolor=BG_PANEL,
+                gripcount=0,
+                borderwidth=0,
+                width=10,
+            )
+            style.map(
+                orient,
+                background=[
+                    ("disabled", BG_PANEL),
+                    ("pressed", BORDER_BRIGHT),
+                    ("active", BG_ELEVATED_HOVER),
+                    ("!disabled", BG_ELEVATED),
+                ],
+                lightcolor=[("disabled", BG_PANEL), ("!disabled", BG_ELEVATED)],
+                darkcolor=[("disabled", BG_PANEL), ("!disabled", BG_ELEVATED)],
+                troughcolor=[("disabled", BG_PANEL), ("!disabled", BG_INPUT)],
+            )
 
         # Combobox
         style.configure(
@@ -645,14 +752,17 @@ class DriveSentinelGUI:
             foreground=TEXT_PRIMARY,
             arrowcolor=TEXT_MUTED,
             bordercolor=BORDER,
-            lightcolor=BORDER,
-            darkcolor=BORDER,
+            lightcolor=BG_INPUT,
+            darkcolor=BG_INPUT,
+            focusfill=BG_INPUT,
+            borderwidth=0,
+            padding=[6, 4],
         )
         style.map(
             "TCombobox",
             fieldbackground=[("readonly", BG_INPUT)],
             foreground=[("readonly", TEXT_PRIMARY)],
-            selectbackground=[("readonly", ACCENT_CYAN_DARK)],
+            selectbackground=[("readonly", BG_INPUT)],
             selectforeground=[("readonly", TEXT_PRIMARY)],
         )
 
@@ -665,23 +775,30 @@ class DriveSentinelGUI:
         fg: str = TEXT_PRIMARY,
         bold: bool = False,
         padx: int = 10,
-        pady: int = 4,
+        pady: int = 5,
     ) -> tk.Button:
-        return tk.Button(
+        hover_bg = BG_ELEVATED_HOVER if bg == BG_ELEVATED else BORDER_BRIGHT
+        btn = tk.Button(
             parent,
             text=text,
             command=command,
             bg=bg,
             fg=fg,
-            activebackground=BORDER_BRIGHT,
+            activebackground=hover_bg,
             activeforeground=TEXT_PRIMARY,
             relief="flat",
             bd=0,
+            highlightthickness=0,
+            takefocus=0,
             padx=padx,
             pady=pady,
             cursor="hand2",
             font=(FONT_FAMILY, 9, "bold" if bold else "normal"),
         )
+        if bg in (BG_ELEVATED, BG_CARD):
+            btn.bind("<Enter>", lambda _e, b=btn, h=hover_bg: b.configure(bg=h))
+            btn.bind("<Leave>", lambda _e, b=btn, orig=bg: b.configure(bg=orig))
+        return btn
 
     # ------------------------------------------------------------------
     # Main Layout Construction
@@ -689,35 +806,33 @@ class DriveSentinelGUI:
 
     def _build_layout(self) -> None:
         self._build_header()
+        self._build_statusbar()
         self._build_kpi_strip()
         self._build_drives_strip()
         self._build_notebook()
-        self._build_statusbar()
 
     def _build_header(self) -> None:
-        hdr = tk.Frame(self.root, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=9)
-        hdr.pack(fill="x", padx=12, pady=(10, 6))
+        hdr = tk.Frame(self.root, bg=BG_PANEL, highlightthickness=0, padx=14, pady=8)
+        hdr.pack(fill="x", padx=12, pady=(8, 5))
 
-        left = tk.Frame(hdr, bg=BG_PANEL)
+        row1 = tk.Frame(hdr, bg=BG_PANEL)
+        row1.pack(fill="x")
+
+        left = tk.Frame(row1, bg=BG_PANEL)
         left.pack(side="left", fill="y")
 
         if self._icon_small is not None:
             tk.Label(left, image=self._icon_small, bg=BG_PANEL).pack(side="left", padx=(0, 8))
 
-        title_col = tk.Frame(left, bg=BG_PANEL)
-        title_col.pack(side="left")
-
-        title_row = tk.Frame(title_col, bg=BG_PANEL)
-        title_row.pack(anchor="w")
         tk.Label(
-            title_row,
+            left,
             text="Drive Sentinel",
             bg=BG_PANEL,
             fg=TEXT_PRIMARY,
             font=(FONT_FAMILY, 13, "bold"),
         ).pack(side="left")
         tk.Label(
-            title_row,
+            left,
             text=f"v{__version__} · Native",
             bg=BADGE_INFO_BG,
             fg=ACCENT_CYAN,
@@ -726,8 +841,61 @@ class DriveSentinelGUI:
             pady=1,
         ).pack(side="left", padx=(8, 0))
 
+        # Row 1 Right: primary action buttons (always visible with plenty of horizontal margin)
+        actions = tk.Frame(row1, bg=BG_PANEL)
+        actions.pack(side="right", fill="y")
+
+        self._sim_idle_btn = self._make_btn(
+            actions,
+            "Simulate Idle",
+            self._on_toggle_simulate_idle,
+            bg=BG_ELEVATED,
+            fg=TEXT_PRIMARY,
+            padx=9,
+            pady=3,
+        )
+        self._sim_idle_btn.pack(side="left", padx=(0, 5))
+
+        self._make_btn(
+            actions,
+            "Export JSON",
+            lambda: self._on_export("json"),
+            bg=BG_ELEVATED,
+            fg=ACCENT_CYAN,
+            padx=9,
+            pady=3,
+        ).pack(side="left", padx=(0, 5))
+
+        self._make_btn(
+            actions,
+            "Export CSV",
+            lambda: self._on_export("csv"),
+            bg=BG_ELEVATED,
+            fg=ACCENT_CYAN,
+            padx=9,
+            pady=3,
+        ).pack(side="left", padx=(0, 6))
+
+        self._make_btn(
+            actions,
+            "Quit",
+            self._quit,
+            bg=BADGE_DANGER_BG,
+            fg=ACCENT_CORAL,
+            bold=True,
+            padx=10,
+            pady=3,
+        ).pack(side="left")
+
+        # Row 2: Telemetry mode + Host summary on left, live status + sampling controls on right
+        row2 = tk.Frame(hdr, bg=BG_PANEL)
+        row2.pack(fill="x", pady=(6, 0))
+
+        row2_left = tk.Frame(row2, bg=BG_PANEL)
+        row2_left.pack(side="left")
+
         self._mode_badge = tk.Label(
-            title_row,
+            row2_left,
             text="Initializing telemetry...",
             bg=BADGE_WARN_BG,
             fg=ACCENT_AMBER,
@@ -735,10 +903,10 @@ class DriveSentinelGUI:
             padx=7,
             pady=1,
         )
-        self._mode_badge.pack(side="left", padx=(6, 0))
+        self._mode_badge.pack(side="left")
 
         self._elevate_btn = self._make_btn(
-            title_row,
+            row2_left,
             "Enable Kernel Mode (Admin)",
             self._on_elevate,
             bg=BADGE_WARN_BG,
@@ -749,95 +917,63 @@ class DriveSentinelGUI:
         )
 
         self._host_lbl = tk.Label(
-            title_col,
+            row2_left,
             text="Detecting OS & physical disks...",
             bg=BG_PANEL,
             fg=TEXT_MUTED,
             font=(FONT_FAMILY, 8),
         )
-        self._host_lbl.pack(anchor="w", pady=(1, 0))
+        self._host_lbl.pack(side="left", padx=(8, 0))
 
-        # Right controls
-        right = tk.Frame(hdr, bg=BG_PANEL)
-        right.pack(side="right", fill="y")
+        controls = tk.Frame(row2, bg=BG_PANEL)
+        controls.pack(side="right")
 
         self._live_lbl = tk.Label(
-            right,
+            controls,
             text="● LIVE · Self 0 B/s",
             bg=BG_CARD,
             fg=ACCENT_EMERALD,
             font=(FONT_MONO, 8, "bold"),
             padx=8,
-            pady=4,
+            pady=2,
         )
-        self._live_lbl.pack(side="left", padx=(0, 8))
+        self._live_lbl.pack(side="left", padx=(0, 10))
 
-        tk.Label(right, text="Idle(s):", bg=BG_PANEL, fg=TEXT_MUTED, font=(FONT_FAMILY, 8)).pack(side="left")
+        tk.Label(controls, text="Idle(s):", bg=BG_PANEL, fg=TEXT_MUTED, font=(FONT_FAMILY, 8)).pack(side="left")
         idle_entry = tk.Entry(
-            right,
+            controls,
             textvariable=self._idle_after_var,
             width=4,
             bg=BG_INPUT,
             fg=TEXT_PRIMARY,
             insertbackground=TEXT_PRIMARY,
             relief="flat",
+            bd=0,
             highlightbackground=BORDER,
+            highlightcolor=ACCENT_CYAN,
             highlightthickness=1,
             font=(FONT_MONO, 9),
             justify="center",
         )
-        idle_entry.pack(side="left", padx=(3, 6))
+        idle_entry.pack(side="left", padx=(4, 10))
         idle_entry.bind("<Return>", lambda _e: self._on_apply_idle_threshold())
         idle_entry.bind("<FocusOut>", lambda _e: self._on_apply_idle_threshold())
 
-        tk.Label(right, text="Poll:", bg=BG_PANEL, fg=TEXT_MUTED, font=(FONT_FAMILY, 8)).pack(side="left")
+        tk.Label(controls, text="Poll:", bg=BG_PANEL, fg=TEXT_MUTED, font=(FONT_FAMILY, 8)).pack(side="left")
         interval_cb = ttk.Combobox(
-            right,
+            controls,
             textvariable=self._interval_var,
             values=("0.5s", "1s", "2s", "5s"),
             state="readonly",
             width=5,
+            takefocus=0,
         )
-        interval_cb.pack(side="left", padx=(3, 8))
+        interval_cb.pack(side="left", padx=(4, 0))
         interval_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_interval_changed())
-
-        self._sim_idle_btn = self._make_btn(
-            right,
-            "Simulate Idle",
-            self._on_toggle_simulate_idle,
-            bg=BG_ELEVATED,
-            fg=TEXT_PRIMARY,
-        )
-        self._sim_idle_btn.pack(side="left", padx=(0, 6))
-
-        self._make_btn(
-            right,
-            "Export JSON",
-            lambda: self._on_export("json"),
-            bg=BG_ELEVATED,
-            fg=ACCENT_CYAN,
-        ).pack(side="left", padx=(0, 5))
-
-        self._make_btn(
-            right,
-            "Export CSV",
-            lambda: self._on_export("csv"),
-            bg=BG_ELEVATED,
-            fg=ACCENT_CYAN,
-        ).pack(side="left", padx=(0, 6))
-
-        self._make_btn(
-            right,
-            "Quit",
-            self._quit,
-            bg=BADGE_DANGER_BG,
-            fg=ACCENT_CORAL,
-            bold=True,
-        ).pack(side="left")
 
     def _build_kpi_strip(self) -> None:
         strip = tk.Frame(self.root, bg=BG_ROOT)
-        strip.pack(fill="x", padx=12, pady=(0, 6))
+        strip.pack(fill="x", padx=12, pady=(0, 5))
         for col in range(4):
             strip.columnconfigure(col, weight=1, uniform="kpi")
 
@@ -849,15 +985,15 @@ class DriveSentinelGUI:
             ("eaters", "SSD Eaters & Bad Actors", ACCENT_AMBER),
         ]
         for idx, (key, title, accent) in enumerate(specs):
-            card = tk.Frame(strip, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=9)
+            card = tk.Frame(strip, bg=BG_PANEL, highlightthickness=0, padx=12, pady=6)
             pad_r = 6 if idx < 3 else 0
             card.grid(row=0, column=idx, sticky="nsew", padx=(0, pad_r))
 
             hdr_lbl = tk.Label(card, text=title, bg=BG_PANEL, fg=TEXT_MUTED, font=(FONT_FAMILY, 9, "bold"), anchor="w")
             hdr_lbl.pack(fill="x")
 
-            val_lbl = tk.Label(card, text="--", bg=BG_PANEL, fg=accent, font=(FONT_FAMILY, 19, "bold"), anchor="w")
-            val_lbl.pack(fill="x", pady=(2, 1))
+            val_lbl = tk.Label(card, text="--", bg=BG_PANEL, fg=accent, font=(FONT_FAMILY, 16, "bold"), anchor="w")
+            val_lbl.pack(fill="x", pady=(1, 1))
 
             sub_lbl = tk.Label(card, text="Waiting for samples...", bg=BG_PANEL, fg=TEXT_DIM, font=(FONT_FAMILY, 8), anchor="w")
             sub_lbl.pack(fill="x")
@@ -869,7 +1005,7 @@ class DriveSentinelGUI:
         self._drives_wrap.pack(fill="x", padx=12, pady=(0, 6))
 
     def _build_notebook(self) -> None:
-        self._nb = ttk.Notebook(self.root, style="Sentinel.TNotebook")
+        self._nb = ttk.Notebook(self.root, style="Sentinel.TNotebook", takefocus=0)
         self._nb.pack(fill="both", expand=True, padx=12, pady=(0, 6))
 
         self._tab_overview = tk.Frame(self._nb, bg=BG_ROOT)
@@ -889,12 +1025,11 @@ class DriveSentinelGUI:
         wear_card = tk.Frame(
             self._tab_overview,
             bg=BG_PANEL,
-            highlightbackground=BORDER,
-            highlightthickness=1,
-            padx=14,
-            pady=10,
+            highlightthickness=0,
+            padx=12,
+            pady=7,
         )
-        wear_card.pack(fill="x", pady=(6, 6))
+        wear_card.pack(fill="x", pady=(4, 5))
 
         wear_top = tk.Frame(wear_card, bg=BG_PANEL)
         wear_top.pack(fill="x")
@@ -903,7 +1038,7 @@ class DriveSentinelGUI:
             text="Sustained SSD Wear & Health Baseline (Separate from Instantaneous Display)",
             bg=BG_PANEL,
             fg=TEXT_PRIMARY,
-            font=(FONT_FAMILY, 10, "bold"),
+            font=(FONT_FAMILY, 9, "bold"),
         ).pack(side="left")
 
         self._wear_badge = tk.Label(
@@ -918,7 +1053,7 @@ class DriveSentinelGUI:
         self._wear_badge.pack(side="right")
 
         wear_grid = tk.Frame(wear_card, bg=BG_PANEL)
-        wear_grid.pack(fill="x", pady=(8, 6))
+        wear_grid.pack(fill="x", pady=(6, 4))
         for col in range(4):
             wear_grid.columnconfigure(col, weight=1, uniform="wear")
 
@@ -930,16 +1065,16 @@ class DriveSentinelGUI:
             ("endurance", "Est. 600 TBW Lifespan"),
         ]
         for idx, (k, lbl_txt) in enumerate(wear_specs):
-            box = tk.Frame(wear_grid, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=6)
+            box = tk.Frame(wear_grid, bg=BG_CARD, highlightthickness=0, padx=10, pady=5)
             box.grid(row=0, column=idx, sticky="nsew", padx=(0, 6 if idx < 3 else 0))
             tk.Label(box, text=lbl_txt, bg=BG_CARD, fg=TEXT_MUTED, font=(FONT_FAMILY, 8), anchor="w").pack(fill="x")
-            val = tk.Label(box, text="--", bg=BG_CARD, fg=TEXT_PRIMARY, font=(FONT_FAMILY, 11, "bold"), anchor="w")
-            val.pack(fill="x", pady=(2, 0))
+            val = tk.Label(box, text="--", bg=BG_CARD, fg=TEXT_PRIMARY, font=(FONT_FAMILY, 10, "bold"), anchor="w")
+            val.pack(fill="x", pady=(1, 0))
             self._wear_fields[k] = val
 
-        # Visual threshold bar (OK <256KB/s | Watch 256KB/s-1MB/s | Harmful >1MB/s)
-        self._wear_meter = tk.Canvas(wear_card, height=18, bg=BG_INPUT, highlightthickness=0)
-        self._wear_meter.pack(fill="x", pady=(2, 4))
+        # Visual threshold bar (needle sits cleanly above track; labels sit cleanly below track)
+        self._wear_meter = tk.Canvas(wear_card, height=32, bg=BG_PANEL, highlightthickness=0, takefocus=0)
+        self._wear_meter.pack(fill="x", pady=(1, 2))
         self._wear_meter.bind("<Configure>", lambda _e: self._draw_wear_meter())
 
         self._wear_summary_lbl = tk.Label(
@@ -956,12 +1091,11 @@ class DriveSentinelGUI:
         tl_card = tk.Frame(
             self._tab_overview,
             bg=BG_PANEL,
-            highlightbackground=BORDER,
-            highlightthickness=1,
+            highlightthickness=0,
             padx=12,
-            pady=8,
+            pady=7,
         )
-        tl_card.pack(fill="both", expand=True, pady=(0, 6))
+        tl_card.pack(fill="x", pady=(0, 5))
 
         tl_hdr = tk.Frame(tl_card, bg=BG_PANEL)
         tl_hdr.pack(fill="x", pady=(0, 4))
@@ -1014,8 +1148,8 @@ class DriveSentinelGUI:
         )
         self._tl_hover_lbl.pack(side="left", padx=(14, 0))
 
-        self._tl_canvas = tk.Canvas(tl_card, height=175, bg=BG_INPUT, highlightthickness=1, highlightbackground=BORDER)
-        self._tl_canvas.pack(fill="both", expand=True)
+        self._tl_canvas = tk.Canvas(tl_card, height=80, bg=BG_INPUT, highlightthickness=0, takefocus=0)
+        self._tl_canvas.pack(fill="x", expand=False)
         self._tl_canvas.bind("<Configure>", lambda _e: self._draw_timeline())
         self._tl_canvas.bind("<Motion>", self._on_timeline_hover)
         self._tl_canvas.bind("<Leave>", self._on_timeline_leave)
@@ -1028,7 +1162,7 @@ class DriveSentinelGUI:
         split.rowconfigure(0, weight=1)
 
         # Left: Active SSD Eaters
-        eaters_card = tk.Frame(split, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
+        eaters_card = tk.Frame(split, bg=BG_PANEL, highlightthickness=0, padx=10, pady=8)
         eaters_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
 
         eh = tk.Frame(eaters_card, bg=BG_PANEL)
@@ -1056,17 +1190,17 @@ class DriveSentinelGUI:
         ).pack(side="left")
 
         e_cols = ("proc", "rate", "high_t", "share", "reason")
-        self._eaters_tree = ttk.Treeview(eaters_card, columns=e_cols, show="headings", height=6, selectmode="browse")
+        self._eaters_tree = ttk.Treeview(eaters_card, columns=e_cols, show="headings", height=3, selectmode="browse")
         self._eaters_tree.heading("proc", text="Process (PID)")
         self._eaters_tree.heading("rate", text="Write / Idle")
         self._eaters_tree.heading("high_t", text="High Time")
         self._eaters_tree.heading("share", text="SSD %")
         self._eaters_tree.heading("reason", text="Why Flagged")
-        self._eaters_tree.column("proc", width=155, stretch=False)
-        self._eaters_tree.column("rate", width=115, stretch=False)
-        self._eaters_tree.column("high_t", width=72, stretch=False, anchor="e")
-        self._eaters_tree.column("share", width=55, stretch=False, anchor="e")
-        self._eaters_tree.column("reason", width=210, stretch=True)
+        self._eaters_tree.column("proc", width=142, stretch=False)
+        self._eaters_tree.column("rate", width=114, stretch=False)
+        self._eaters_tree.column("high_t", width=106, stretch=False, anchor="e")
+        self._eaters_tree.column("share", width=72, stretch=False, anchor="e")
+        self._eaters_tree.column("reason", width=180, stretch=True)
         e_sb = ttk.Scrollbar(eaters_card, orient="vertical", command=self._eaters_tree.yview)
         self._eaters_tree.configure(yscrollcommand=e_sb.set)
         self._eaters_tree.pack(side="left", fill="both", expand=True)
@@ -1074,36 +1208,36 @@ class DriveSentinelGUI:
         self._eaters_tree.bind("<Double-1>", lambda _e: self._inspect_selected_active_eater())
 
         # Right: Incident Log & Allowlist
-        inc_card = tk.Frame(split, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
+        inc_card = tk.Frame(split, bg=BG_PANEL, highlightthickness=0, padx=10, pady=8)
         inc_card.grid(row=0, column=1, sticky="nsew")
 
         ih = tk.Frame(inc_card, bg=BG_PANEL)
         ih.pack(fill="x", pady=(0, 4))
         tk.Label(ih, text="Incident Log & Allowlist", bg=BG_PANEL, fg=TEXT_PRIMARY, font=(FONT_FAMILY, 10, "bold")).pack(side="left")
-        self._allowlist_bar = tk.Frame(inc_card, bg=BG_PANEL)
-        self._allowlist_bar.pack(fill="x", pady=(0, 4))
+        self._allowlist_bar = tk.Frame(ih, bg=BG_PANEL)
+        self._allowlist_bar.pack(side="right")
 
         ev_cols = ("time", "proc", "sev", "rate", "dur", "detail")
-        self._events_tree = ttk.Treeview(inc_card, columns=ev_cols, show="headings", height=6, selectmode="browse")
+        self._events_tree = ttk.Treeview(inc_card, columns=ev_cols, show="headings", height=3, selectmode="browse")
         self._events_tree.heading("time", text="Time")
         self._events_tree.heading("proc", text="Process")
         self._events_tree.heading("sev", text="Severity")
         self._events_tree.heading("rate", text="Write/s")
         self._events_tree.heading("dur", text="High Time")
         self._events_tree.heading("detail", text="Detection Reason")
-        self._events_tree.column("time", width=68, stretch=False)
-        self._events_tree.column("proc", width=130, stretch=False)
-        self._events_tree.column("sev", width=65, stretch=False, anchor="center")
-        self._events_tree.column("rate", width=82, stretch=False, anchor="e")
-        self._events_tree.column("dur", width=70, stretch=False, anchor="e")
-        self._events_tree.column("detail", width=180, stretch=True)
+        self._events_tree.column("time", width=74, stretch=False)
+        self._events_tree.column("proc", width=120, stretch=False)
+        self._events_tree.column("sev", width=86, stretch=False, anchor="center")
+        self._events_tree.column("rate", width=84, stretch=False, anchor="e")
+        self._events_tree.column("dur", width=106, stretch=False, anchor="e")
+        self._events_tree.column("detail", width=150, stretch=True)
         ev_sb = ttk.Scrollbar(inc_card, orient="vertical", command=self._events_tree.yview)
         self._events_tree.configure(yscrollcommand=ev_sb.set)
         self._events_tree.pack(side="left", fill="both", expand=True)
         ev_sb.pack(side="right", fill="y")
 
     def _build_processes_tab(self) -> None:
-        bar = tk.Frame(self._tab_processes, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
+        bar = tk.Frame(self._tab_processes, bg=BG_PANEL, highlightthickness=0, padx=10, pady=8)
         bar.pack(fill="x", pady=(6, 6))
 
         tk.Label(bar, text="Filter:", bg=BG_PANEL, fg=TEXT_MUTED, font=(FONT_FAMILY, 9)).pack(side="left")
@@ -1115,7 +1249,9 @@ class DriveSentinelGUI:
             fg=TEXT_PRIMARY,
             insertbackground=TEXT_PRIMARY,
             relief="flat",
+            bd=0,
             highlightbackground=BORDER,
+            highlightcolor=ACCENT_CYAN,
             highlightthickness=1,
             font=(FONT_FAMILY, 9),
         )
@@ -1137,6 +1273,8 @@ class DriveSentinelGUI:
                 activebackground=BG_PANEL,
                 activeforeground=TEXT_PRIMARY,
                 highlightthickness=0,
+                bd=0,
+                takefocus=0,
                 font=(FONT_FAMILY, 9),
             )
             cb.pack(side="left", padx=(0, 10))
@@ -1160,7 +1298,7 @@ class DriveSentinelGUI:
             bold=True,
         ).pack(side="right")
 
-        wrap = tk.Frame(self._tab_processes, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=6, pady=6)
+        wrap = tk.Frame(self._tab_processes, bg=BG_PANEL, highlightthickness=0, padx=6, pady=6)
         wrap.pack(fill="both", expand=True)
 
         cols = (
@@ -1179,19 +1317,19 @@ class DriveSentinelGUI:
             "target",
         )
         headings = {
-            "pid": ("PID", 64, "e"),
-            "name": ("Process", 165, "w"),
-            "write_bps": ("Write/s", 88, "e"),
-            "avg_write_bps_1m": ("1m Avg", 84, "e"),
-            "read_bps": ("Read/s", 84, "e"),
-            "write_ops_sec": ("Wr IOPS", 68, "e"),
-            "session_write_bytes": ("Session Wr", 88, "e"),
-            "idle_write_bytes": ("Idle Wr", 82, "e"),
-            "high_write_seconds": ("High Time", 78, "e"),
-            "ssd_share_pct": ("SSD %", 60, "e"),
-            "score": ("Score", 54, "e"),
-            "severity": ("State", 74, "center"),
-            "target": ("Target / Active Files", 210, "w"),
+            "pid": ("PID", 66, "e"),
+            "name": ("Process", 175, "w"),
+            "write_bps": ("Write/s", 92, "e"),
+            "avg_write_bps_1m": ("1m Avg", 88, "e"),
+            "read_bps": ("Read/s", 88, "e"),
+            "write_ops_sec": ("Wr IOPS", 96, "e"),
+            "session_write_bytes": ("Session Wr", 114, "e"),
+            "idle_write_bytes": ("Idle Wr", 90, "e"),
+            "high_write_seconds": ("High Time", 106, "e"),
+            "ssd_share_pct": ("SSD %", 74, "e"),
+            "score": ("Score", 70, "e"),
+            "severity": ("State", 82, "center"),
+            "target": ("Target / Active Files", 180, "w"),
         }
 
         self._proc_tree = ttk.Treeview(wrap, columns=cols, show="headings", selectmode="browse")
@@ -1218,7 +1356,7 @@ class DriveSentinelGUI:
         self._proc_tree.bind("<Return>", lambda _e: self._inspect_selected_process())
 
     def _build_offenders_tab(self) -> None:
-        hdr = tk.Frame(self._tab_offenders, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
+        hdr = tk.Frame(self._tab_offenders, bg=BG_PANEL, highlightthickness=0, padx=12, pady=8)
         hdr.pack(fill="x", pady=(6, 6))
 
         info = tk.Frame(hdr, bg=BG_PANEL)
@@ -1274,8 +1412,8 @@ class DriveSentinelGUI:
         )
 
     def _build_statusbar(self) -> None:
-        bar = tk.Frame(self.root, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=4)
-        bar.pack(fill="x", padx=12, pady=(0, 8))
+        bar = tk.Frame(self.root, bg=BG_PANEL, highlightthickness=0, padx=12, pady=4)
+        bar.pack(side="bottom", fill="x", padx=12, pady=(0, 7))
         self._status_lbl = tk.Label(
             bar,
             text="Ready — RAM-only monitoring active (0 disk writes by Drive Sentinel).",
@@ -1363,7 +1501,7 @@ class DriveSentinelGUI:
         can_elevate = sys.platform == "win32" and not elevated
         if can_elevate:
             if not self._elevate_btn.winfo_ismapped():
-                self._elevate_btn.pack(side="left", padx=(8, 0))
+                self._elevate_btn.pack(before=self._host_lbl, side="left", padx=(8, 0))
         else:
             if self._elevate_btn.winfo_ismapped():
                 self._elevate_btn.pack_forget()
@@ -1485,10 +1623,9 @@ class DriveSentinelGUI:
                 card = tk.Frame(
                     self._drives_wrap,
                     bg=BG_PANEL,
-                    highlightbackground=BORDER,
-                    highlightthickness=1,
-                    padx=10,
-                    pady=7,
+                    highlightthickness=0,
+                    padx=12,
+                    pady=6,
                 )
                 card.grid(row=0, column=idx, sticky="nsew", padx=(0, 6 if idx < len(drives) - 1 else 0))
 
@@ -1568,29 +1705,28 @@ class DriveSentinelGUI:
             indicator_color = b_fmt["badge_fg"]
 
         c = self._wear_meter
-        w = max(200, c.winfo_width())
-        h = max(16, c.winfo_height())
+        w = max(220, c.winfo_width())
         c.delete("all")
 
-        # Zones matching: 0-12.5% (<256KB/s Healthy), 12.5-50% (256KB-1MB Watch), 50-100% (>1MB/s Harmful)
+        # Track occupies y=9..17 so needle sits cleanly above (y=0..8) and labels below (y=24)
         x_watch = int(w * 0.125)
         x_harm = int(w * 0.50)
 
-        c.create_rectangle(0, 4, x_watch, h - 4, fill="#0f3d33", outline="")
-        c.create_rectangle(x_watch, 4, x_harm, h - 4, fill="#473212", outline="")
-        c.create_rectangle(x_harm, 4, w, h - 4, fill="#4a1924", outline="")
+        c.create_rectangle(0, 9, x_watch, 17, fill="#0f3d33", outline="")
+        c.create_rectangle(x_watch, 9, x_harm, 17, fill="#473212", outline="")
+        c.create_rectangle(x_harm, 9, w, 17, fill="#4a1924", outline="")
 
-        c.create_line(x_watch, 2, x_watch, h - 2, fill=ACCENT_EMERALD, dash=(2, 2))
-        c.create_line(x_harm, 2, x_harm, h - 2, fill=ACCENT_CORAL, dash=(2, 2))
+        c.create_line(x_watch, 7, x_watch, 19, fill=ACCENT_EMERALD)
+        c.create_line(x_harm, 7, x_harm, 19, fill=ACCENT_CORAL)
 
-        c.create_text(6, h // 2, text="OK <256 KB/s", fill=ACCENT_EMERALD, anchor="w", font=(FONT_FAMILY, 7, "bold"))
-        c.create_text(x_watch + 8, h // 2, text="Watch 256 KB/s - 1 MB/s", fill=ACCENT_AMBER, anchor="w", font=(FONT_FAMILY, 7, "bold"))
-        c.create_text(x_harm + 8, h // 2, text="Harmful Wear > 1 MB/s sustained", fill=ACCENT_CORAL, anchor="w", font=(FONT_FAMILY, 7, "bold"))
+        c.create_text(2, 25, text="OK <256 KB/s", fill=ACCENT_EMERALD, anchor="w", font=(FONT_FAMILY, 7, "bold"))
+        c.create_text(x_watch + 6, 25, text="Watch 256 KB/s - 1 MB/s", fill=ACCENT_AMBER, anchor="w", font=(FONT_FAMILY, 7, "bold"))
+        c.create_text(x_harm + 6, 25, text="Harmful Wear > 1 MB/s sustained", fill=ACCENT_CORAL, anchor="w", font=(FONT_FAMILY, 7, "bold"))
 
-        pos_x = max(4, min(w - 4, int(w * ratio)))
+        pos_x = max(5, min(w - 5, int(w * ratio)))
         col = indicator_color or ACCENT_EMERALD
-        c.create_polygon(pos_x - 5, 0, pos_x + 5, 0, pos_x, 7, fill=col, outline=TEXT_PRIMARY)
-        c.create_line(pos_x, 4, pos_x, h - 1, fill=TEXT_PRIMARY, width=2)
+        c.create_polygon(pos_x - 5, 1, pos_x + 5, 1, pos_x, 8, fill=col, outline="")
+        c.create_line(pos_x, 8, pos_x, 19, fill=col, width=2)
 
     # ------------------------------------------------------------------
     # Custom Throughput Timeline Canvas
@@ -1623,7 +1759,7 @@ class DriveSentinelGUI:
 
         pts = self._get_active_timeline_points()
         self._timeline_points_cache = pts
-        pad_l, pad_r, pad_t, pad_b = 72, 14, 14, 24
+        pad_l, pad_r, pad_t, pad_b = 88, 14, 12, 22
         plot_w = max(20, w - pad_l - pad_r)
         plot_h = max(20, h - pad_t - pad_b)
 
@@ -1646,7 +1782,7 @@ class DriveSentinelGUI:
         for step in range(5):
             frac = step / 4.0
             y = pad_t + int(plot_h * (1.0 - frac))
-            c.create_line(pad_l, y, w - pad_r, y, fill=BORDER, dash=(3, 4))
+            c.create_line(pad_l, y, w - pad_r, y, fill="#161f2e")
             lbl = fmt_rate(max_val * frac)
             c.create_text(pad_l - 6, y, text=lbl, fill=TEXT_DIM, anchor="e", font=(FONT_MONO, 8))
 
@@ -1690,7 +1826,7 @@ class DriveSentinelGUI:
         for i, p in enumerate(pts):
             if p.get("flagged"):
                 wy = write_coords[i * 2 + 1]
-                c.create_oval(xs[i] - 3, wy - 3, xs[i] + 3, wy + 3, fill=ACCENT_PURPLE, outline=TEXT_PRIMARY)
+                c.create_oval(xs[i] - 3, wy - 3, xs[i] + 3, wy + 3, fill=ACCENT_PURPLE, outline="")
 
         # X-axis timestamps (start, mid, end)
         for idx, anchor in ((0, "w"), (n // 2, "center"), (n - 1, "e")):
@@ -1710,13 +1846,13 @@ class DriveSentinelGUI:
             c.create_line(hx, pad_t, hx, pad_t + plot_h, fill=TEXT_MUTED, dash=(2, 2))
             wy = write_coords[hi * 2 + 1]
             ry = read_coords[hi * 2 + 1]
-            c.create_oval(hx - 4, wy - 4, hx + 4, wy + 4, fill=ACCENT_CORAL_LINE, outline=TEXT_PRIMARY)
-            c.create_oval(hx - 4, ry - 4, hx + 4, ry + 4, fill=ACCENT_CYAN, outline=TEXT_PRIMARY)
+            c.create_oval(hx - 4, wy - 4, hx + 4, wy + 4, fill=ACCENT_CORAL_LINE, outline=BG_INPUT)
+            c.create_oval(hx - 4, ry - 4, hx + 4, ry + 4, fill=ACCENT_CYAN, outline=BG_INPUT)
 
     def _on_timeline_hover(self, event: tk.Event) -> None:
         pts = self._timeline_points_cache
         w = self._tl_canvas.winfo_width()
-        pad_l, pad_r = 72, 14
+        pad_l, pad_r = 88, 14
         plot_w = max(20, w - pad_l - pad_r)
         if len(pts) < 2:
             return
@@ -1809,11 +1945,11 @@ class DriveSentinelGUI:
             else:
                 tk.Label(
                     self._allowlist_bar,
-                    text="Allowlist: Empty (mute noisy known-safe tools anytime from the process table)",
+                    text="Allowlist: 0",
                     bg=BG_PANEL,
                     fg=TEXT_DIM,
                     font=(FONT_FAMILY, 8),
-                ).pack(side="left")
+                ).pack(side="right")
 
         ev_sig = tuple((ev.get("timestamp"), ev.get("pid"), ev.get("severity"), int(ev.get("high_write_seconds") or 0)) for ev in events[:50])
         if ev_sig == self._events_sig:
@@ -1944,7 +2080,7 @@ class DriveSentinelGUI:
             child.destroy()
 
         if not offenders:
-            empty = tk.Frame(self._offenders_inner, bg=BG_PANEL, highlightbackground=BORDER, highlightthickness=1, padx=20, pady=28)
+            empty = tk.Frame(self._offenders_inner, bg=BG_PANEL, highlightthickness=0, padx=20, pady=28)
             empty.pack(fill="x", padx=4, pady=8)
             tk.Label(
                 empty,
@@ -1964,11 +2100,13 @@ class DriveSentinelGUI:
 
         for off in offenders[:40]:
             is_running = str(off.get("status") or "").lower() == "running"
+            is_active_eater = bool(off.get("is_ssd_eater") and is_running)
             card = tk.Frame(
                 self._offenders_inner,
                 bg=BG_PANEL,
-                highlightbackground=ACCENT_CORAL if off.get("is_ssd_eater") and is_running else BORDER,
-                highlightthickness=1,
+                highlightbackground=ACCENT_CORAL if is_active_eater else BG_PANEL,
+                highlightcolor=ACCENT_CORAL if is_active_eater else BG_PANEL,
+                highlightthickness=1 if is_active_eater else 0,
                 padx=12,
                 pady=10,
             )
