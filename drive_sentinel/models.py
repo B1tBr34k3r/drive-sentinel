@@ -100,6 +100,38 @@ class BadActorEvent:
     write_bps: float
     projected_gb_day: float
     exe_path: str = ""
+    session_write_bytes: int = 0
+    idle_write_bytes: int = 0
+    high_write_seconds: float = 0.0
+
+
+@dataclass(slots=True)
+class SessionOffender:
+    """Persistent in-memory forensic record of a bad actor or heavy writer (survives process exit)."""
+
+    key: str
+    pid: int
+    name: str
+    exe_path: str
+    status: str  # RUNNING | EXITED
+    first_seen_ts: float
+    last_seen_ts: float
+    exited_ts: float | None
+    first_high_write_ts: float
+    last_high_write_ts: float
+    high_write_seconds: float
+    active_write_seconds: float
+    total_write_bytes: int
+    idle_write_bytes: int
+    total_read_bytes: int
+    peak_write_bps: float
+    peak_score: int
+    peak_severity: Severity
+    is_ssd_eater: bool
+    tags: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+    target_drives: list[str] = field(default_factory=list)
+    written_files: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -138,5 +170,7 @@ class ProcessView:
     logical_write_bps: float = 0.0
     ssd_share_pct: float = 0.0
     is_ssd_eater: bool = False
+    high_write_seconds: float = 0.0
+    peak_write_bps: float = 0.0
     target_drives: list[str] = field(default_factory=list)
     active_files: list[str] = field(default_factory=list)

@@ -219,6 +219,35 @@ class DetectorTests(unittest.TestCase):
         self.assertEqual(views[0].severity, "normal")
         self.assertNotIn("IDLE_HAMMER", views[0].tags)
 
+    def test_session_offender_persists_after_exit_with_high_write_duration(self) -> None:
+        det = BadActorDetector(self_pid=99999)
+        t = 9000.0
+        w_b = 0
+        det.ingest([_proc(501, "away_burner.exe", 0, 0, 0, 0)], t, True, set(), wall_now=1700000000.0)
+        for i in range(1, 16):
+            w_b += 4 * 1024 * 1024
+            det.ingest(
+                [_proc(501, "away_burner.exe", 0, w_b, 0, i * 100)],
+                t + i,
+                True,
+                set(),
+                physical_write_bps=4.0 * 1024 * 1024,
+                wall_now=1700000000.0 + i,
+            )
+        # Process now exits (disappears from samples)
+        det.ingest([], t + 16, True, set(), physical_write_bps=0.0, wall_now=1700000016.0)
+
+        offenders = det.get_offenders()
+        self.assertEqual(len(offenders), 1)
+        off = offenders[0]
+        self.assertEqual(off.name, "away_burner.exe")
+        self.assertEqual(off.status, "EXITED")
+        self.assertIsNotNone(off.exited_ts)
+        self.assertTrue(off.is_ssd_eater)
+        self.assertEqual(off.total_write_bytes, 15 * 4 * 1024 * 1024)
+        self.assertGreaterEqual(off.high_write_seconds, 14.0)
+        self.assertGreaterEqual(off.peak_write_bps, 4 * 1024 * 1024)
+
 
 class _FakeCollector(BaseCollector):
     platform_name = "FakeOS"
@@ -275,6 +304,10 @@ class MonitorExportTests(unittest.TestCase):
         self.assertEqual(snap["meta"]["os"], "FakeOS")
         self.assertTrue(snap["summary"]["is_idle"])
         self.assertGreaterEqual(snap["summary"]["flagged_count"], 1)
+        self.assertGreaterEqual(len(snap["session_offenders"]), 1)
+        self.assertIn("tbw_gb_day", snap["baseline"])
+        self.assertIn("health_status", snap["baseline"])
+        self.assertGreaterEqual(len(snap["history_timeline"]), 1)
 
         json_body, json_ct, _ = mon.export_report("json")
         self.assertIn("application/json", json_ct)

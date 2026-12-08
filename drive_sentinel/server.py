@@ -206,6 +206,12 @@ class SentinelRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"settings": updated})
             return
 
+        if path == "/api/offenders/clear":
+            self.monitor.clear_offenders()
+            self.monitor.sample_once()
+            self._send_json(HTTPStatus.OK, {"cleared": True})
+            return
+
         if path == "/api/elevate":
             srv: SentinelHTTPServer = self.server  # type: ignore[assignment]
             port = int(srv.server_address[1])

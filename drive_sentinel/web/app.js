@@ -9,6 +9,7 @@
     onlyActive: true,
     ssdEatersOnly: false,
     hideKernel: false,
+    chartRange: "live", // live | history
     elevatingOut: false,
     chartPoints: [],
   };
@@ -34,10 +35,25 @@
     kpiFlagged: document.getElementById("kpiFlagged"),
     kpiWatchSub: document.getElementById("kpiWatchSub"),
     drivesBar: document.getElementById("drivesBar"),
+    baseStatusChip: document.getElementById("baseStatusChip"),
+    baseSummary: document.getElementById("baseSummary"),
+    baseSustWrite: document.getElementById("baseSustWrite"),
+    baseSessAvgWrite: document.getElementById("baseSessAvgWrite"),
+    baseSustRead: document.getElementById("baseSustRead"),
+    baseSessAvgRead: document.getElementById("baseSessAvgRead"),
+    baseTbwDay: document.getElementById("baseTbwDay"),
+    baseTbwLong: document.getElementById("baseTbwLong"),
+    baseEndurance: document.getElementById("baseEndurance"),
+    baseMeterFill: document.getElementById("baseMeterFill"),
+    chartLiveBtn: document.getElementById("chartLiveBtn"),
+    chartHistBtn: document.getElementById("chartHistBtn"),
     suspectCountBadge: document.getElementById("suspectCountBadge"),
     suspectList: document.getElementById("suspectList"),
     allowlistBar: document.getElementById("allowlistBar"),
     eventFeed: document.getElementById("eventFeed"),
+    offenderCountBadge: document.getElementById("offenderCountBadge"),
+    offenderList: document.getElementById("offenderList"),
+    clearOffendersBtn: document.getElementById("clearOffendersBtn"),
     searchInput: document.getElementById("searchInput"),
     ssdEatersOnlyCheck: document.getElementById("ssdEatersOnlyCheck"),
     onlyActiveCheck: document.getElementById("onlyActiveCheck"),
@@ -69,6 +85,17 @@
 
   function fmtRate(bps) {
     return `${fmtBytes(bps)}/s`;
+  }
+
+  function fmtDuration(sec) {
+    const s = Math.max(0, Math.round(Number(sec || 0)));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const remS = s % 60;
+    if (m < 60) return `${m}m ${remS}s`;
+    const h = Math.floor(m / 60);
+    const remM = m % 60;
+    return `${h}h ${remM}m`;
   }
 
   function fmtTime(ts) {
@@ -249,8 +276,9 @@
 
     const alertCard = els.kpiFlagged.closest(".kpi-card");
     const eaters = summary.ssd_eater_count || 0;
+    const offCount = summary.offender_count || 0;
     els.kpiFlagged.textContent = `${summary.flagged_count}`;
-    els.kpiWatchSub.textContent = `${eaters} SSD eater${eaters === 1 ? "" : "s"} · ${summary.watch_count} watch`;
+    els.kpiWatchSub.textContent = `${eaters} SSD eater${eaters === 1 ? "" : "s"} · ${offCount} in ledger`;
     alertCard.classList.toggle("has-crit", summary.flagged_count > 0 || eaters > 0);
 
     if (document.activeElement !== els.idleSelect) {
@@ -263,6 +291,51 @@
     }
     els.forceIdleBtn.textContent = `Simulate Idle: ${settings.force_idle_mode ? "ON" : "OFF"}`;
     els.forceIdleBtn.className = `btn btn-sm ${settings.force_idle_mode ? "btn-active-warn" : "btn-ghost"}`;
+  }
+
+  function renderBaseline(b) {
+    if (!b) return;
+    const status = b.health_status || "healthy";
+    if (status === "harmful") {
+      els.baseStatusChip.textContent = "HARMFUL WEAR";
+      els.baseStatusChip.className = "chip chip-crit";
+    } else if (status === "elevated") {
+      els.baseStatusChip.textContent = "ELEVATED";
+      els.baseStatusChip.className = "chip chip-warn";
+    } else {
+      els.baseStatusChip.textContent = "HEALTHY";
+      els.baseStatusChip.className = "chip chip-ok";
+    }
+
+    els.baseSummary.textContent = b.health_summary || "";
+    els.baseSustWrite.textContent = fmtRate(b.sustained_write_bps);
+    els.baseSessAvgWrite.textContent = `Session avg: ${fmtRate(b.session_avg_write_bps)} (${fmtBytes(b.session_total_write_bytes)} total)`;
+    els.baseSustRead.textContent = fmtRate(b.sustained_read_bps);
+    els.baseSessAvgRead.textContent = `Session avg: ${fmtRate(b.session_avg_read_bps)} (${fmtBytes(b.session_total_read_bytes)} total)`;
+
+    els.baseTbwDay.textContent = `${b.tbw_gb_day.toFixed(1)} GB / day`;
+    els.baseTbwLong.textContent = `${b.tbw_tb_month.toFixed(2)} TB/mo · ${b.tbw_tb_year.toFixed(1)} TB/yr`;
+
+    if (b.years_per_600_tbw === null || b.years_per_600_tbw === undefined || b.years_per_600_tbw > 50) {
+      els.baseEndurance.textContent = "Minimal (> 50 yrs)";
+      els.baseEndurance.style.color = "#34d399";
+    } else {
+      els.baseEndurance.textContent = `~${b.years_per_600_tbw.toFixed(1)} years`;
+      els.baseEndurance.style.color = b.years_per_600_tbw < 5 ? "#f87171" : "#fbbf24";
+    }
+
+    // Meter scales log-like across 0 -> 256 KB/s (33%) -> 1 MB/s (66%) -> 5+ MB/s (100%)
+    const pace = Math.max(b.sustained_write_bps || 0, b.session_avg_write_bps || 0);
+    let pct = 0;
+    if (pace <= 256 * 1024) {
+      pct = (pace / (256 * 1024)) * 33.3;
+    } else if (pace <= 1024 * 1024) {
+      pct = 33.3 + ((pace - 256 * 1024) / (768 * 1024)) * 33.3;
+    } else {
+      pct = 66.6 + Math.min(33.4, ((pace - 1024 * 1024) / (4 * 1024 * 1024)) * 33.4);
+    }
+    els.baseMeterFill.style.width = `${Math.min(100, Math.max(1, pct)).toFixed(1)}%`;
+    els.baseMeterFill.className = `baseline-meter-fill ${status}`;
   }
 
   function renderDrives(drives) {
@@ -311,7 +384,7 @@
     }`;
 
     if (!suspects.length) {
-      els.suspectList.innerHTML = `<div class="empty-state">No SSD eaters or bad-acting processes detected right now. Keep running or toggle <strong>Simulate Idle</strong> to test idle-writer detection.</div>`;
+      els.suspectList.innerHTML = `<div class="empty-state">No SSD eaters or bad-acting processes active right now. Check the Session Offenders Ledger below for past writers.</div>`;
     } else {
       els.suspectList.innerHTML = suspects
         .map((p) => {
@@ -354,9 +427,8 @@
                 <span>Now: <strong>${fmtRate(p.write_bps)}</strong></span>
                 <span>1m Avg: <strong>${fmtRate(p.avg_write_bps_1m)}</strong></span>
                 <span>SSD Share: <strong>${(p.ssd_share_pct || 0).toFixed(0)}%</strong></span>
-                <span>Est: <strong>${p.projected_gb_day.toFixed(1)} GB/day</strong></span>
-                <span>Idle: <strong>${fmtBytes(p.idle_write_bytes)}</strong></span>
-                <span>Duty: <strong>${Math.round(p.write_duty_cycle * 100)}%</strong></span>
+                <span>High-Write: <strong>${fmtDuration(p.high_write_seconds)}</strong></span>
+                <span>Total: <strong>${fmtBytes(p.session_write_bytes)}</strong></span>
               </div>
               ${reasons ? `<ul class="suspect-reasons">${reasons}</ul>` : ""}
               ${activeFilesHtml}
@@ -388,18 +460,98 @@
       els.eventFeed.innerHTML = snap.events
         .map((ev) => {
           const sevChip = ev.severity === "critical" ? "chip-crit" : "chip-warn";
+          const totTxt = ev.session_write_bytes ? ` · ${fmtBytes(ev.session_write_bytes)} written` : "";
+          const durTxt = ev.high_write_seconds ? ` · ${fmtDuration(ev.high_write_seconds)} active` : "";
           return `
             <div class="event-row">
               <div class="event-row-top">
                 <span><span class="chip ${sevChip}">${esc(ev.severity.toUpperCase())} (${ev.score})</span> <strong>${esc(ev.name)}</strong> <span class="mono">PID ${ev.pid}</span></span>
                 <span class="mono panel-sub">${fmtTime(ev.timestamp)}</span>
               </div>
-              <div class="panel-sub">${esc(ev.reasons.join(" · "))} (${fmtRate(ev.write_bps)}, ~${ev.projected_gb_day.toFixed(1)} GB/day)</div>
+              <div class="panel-sub">${esc(ev.reasons.join(" · "))} (${fmtRate(ev.write_bps)}, ~${ev.projected_gb_day.toFixed(1)} GB/day${esc(totTxt)}${esc(durTxt)})</div>
             </div>
           `;
         })
         .join("");
     }
+  }
+
+  function renderOffenders(offenders) {
+    const list = offenders || [];
+    els.offenderCountBadge.textContent = `${list.length} recorded`;
+    els.offenderCountBadge.className = `chip ${list.length ? "chip-warn" : "chip-muted"}`;
+
+    if (!list.length) {
+      els.offenderList.innerHTML = `<div class="empty-state">No past or current bad actors / heavy writers (&ge; 50 MB) recorded yet this session. Leave running while away to catch intermittent processes.</div>`;
+      return;
+    }
+
+    els.offenderList.innerHTML = list
+      .map((o) => {
+        const sevChip =
+          o.peak_severity === "critical"
+            ? "chip-crit"
+            : o.peak_severity === "warning"
+            ? "chip-warn"
+            : o.peak_severity === "watch"
+            ? "chip-info"
+            : "chip-muted";
+        const statusChip =
+          o.status === "EXITED"
+            ? `<span class="chip chip-muted">EXITED${o.exited_ts ? ` @ ${fmtTime(o.exited_ts)}` : ""}</span>`
+            : `<span class="chip chip-ok">RUNNING</span>`;
+        const eaterChip = o.is_ssd_eater ? `<span class="chip chip-ssd">SSD EATER</span>` : "";
+        const tags = (o.tags || [])
+          .filter((t) => t !== "SSD_EATER")
+          .map((t) => `<span class="chip chip-muted">${esc(t)}</span>`)
+          .join("");
+        const drives = (o.target_drives || [])
+          .map((d) => `<span class="chip chip-info mono">${esc(d)}</span>`)
+          .join("");
+        const spanTxt =
+          o.first_high_write_ts > 0
+            ? `${fmtTime(o.first_high_write_ts)} → ${fmtTime(o.last_high_write_ts)}`
+            : `${fmtTime(o.first_seen_ts)} → ${fmtTime(o.last_seen_ts)}`;
+        const filesTxt =
+          o.written_files && o.written_files.length
+            ? `<div class="suspect-files mono">Files: ${o.written_files.slice(0, 3).map(esc).join(" · ")}</div>`
+            : "";
+
+        return `
+          <div class="offender-card ${o.status === "EXITED" ? "is-exited" : ""} ${o.is_ssd_eater ? "is-eater" : ""}">
+            <div class="suspect-head">
+              <div class="suspect-title">
+                ${statusChip}
+                <span class="chip ${sevChip}">PEAK ${esc(o.peak_severity.toUpperCase())} &middot; ${o.peak_score}</span>
+                ${eaterChip}
+                <strong>${esc(o.name)}</strong>
+                <span class="mono chip chip-muted">PID ${o.pid}</span>
+                ${drives}
+                ${tags}
+              </div>
+              <div class="suspect-actions">
+                ${
+                  o.status === "RUNNING"
+                    ? `<button class="btn btn-sm btn-accent" data-inspect-pid="${o.pid}" data-inspect-name="${esc(o.name)}">Inspect</button>`
+                    : ""
+                }
+                <button class="btn btn-sm btn-ghost" data-allow-name="${esc(o.name)}">Allowlist</button>
+              </div>
+            </div>
+            <div class="offender-metrics mono">
+              <span>Total Written: <strong>${fmtBytes(o.total_write_bytes)}</strong></span>
+              <span>Idle Written: <strong>${fmtBytes(o.idle_write_bytes)}</strong></span>
+              <span>High-Write Duration: <strong>${fmtDuration(o.high_write_seconds)}</strong></span>
+              <span>Peak Rate: <strong>${fmtRate(o.peak_write_bps)}</strong></span>
+              <span>Window: <strong>${esc(spanTxt)}</strong></span>
+            </div>
+            ${o.exe_path ? `<div class="proc-path mono">${esc(o.exe_path)}</div>` : ""}
+            ${o.reasons && o.reasons.length ? `<div class="panel-sub">${esc(o.reasons.join(" · "))}</div>` : ""}
+            ${filesTxt}
+          </div>
+        `;
+      })
+      .join("");
   }
 
   function renderTable(snap) {
@@ -490,8 +642,8 @@
             <td class="num">${fmtRate(p.write_bps)}</td>
             <td class="num">${fmtRate(p.avg_write_bps_1m)}</td>
             <td class="num">${p.projected_gb_day.toFixed(1)}</td>
+            <td class="num">${fmtDuration(p.high_write_seconds)}</td>
             <td class="num">${p.write_ops_sec.toFixed(1)}</td>
-            <td class="num">${Math.round(p.write_duty_cycle * 100)}%</td>
             <td class="num">${fmtBytes(p.session_write_bytes)}</td>
             <td class="num">${fmtBytes(p.idle_write_bytes)}</td>
             <td class="actions-col">
@@ -508,8 +660,9 @@
       .join("");
   }
 
-  function renderChart(timeline) {
-    state.chartPoints = timeline || [];
+  function renderChart(snap) {
+    const pts = (state.chartRange === "history" ? snap.history_timeline : snap.timeline) || [];
+    state.chartPoints = pts;
     const canvas = els.chartCanvas;
     const rect = canvas.parentElement.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -531,7 +684,6 @@
     const cw = w - padL - padR;
     const ch = h - padT - padB;
 
-    const pts = state.chartPoints;
     const maxVal = Math.max(
       64 * 1024,
       ...pts.map((p) => Math.max(p.write_bps || 0, p.read_bps || 0))
@@ -597,8 +749,10 @@
     state.snap = snap;
     renderHeaderAndKpis(snap);
     renderDrives(snap.drives);
-    renderChart(snap.timeline);
+    renderBaseline(snap.baseline);
+    renderChart(snap);
     renderSuspects(snap);
+    renderOffenders(snap.session_offenders);
     renderTable(snap);
   }
 
@@ -639,6 +793,25 @@
       th.classList.add(state.sortDir === "asc" ? "sorted-asc" : "sorted-desc");
       if (state.snap) renderTable(state.snap);
     });
+  });
+
+  els.chartLiveBtn.addEventListener("click", () => {
+    state.chartRange = "live";
+    els.chartLiveBtn.classList.add("active");
+    els.chartHistBtn.classList.remove("active");
+    if (state.snap) renderChart(state.snap);
+  });
+
+  els.chartHistBtn.addEventListener("click", () => {
+    state.chartRange = "history";
+    els.chartHistBtn.classList.add("active");
+    els.chartLiveBtn.classList.remove("active");
+    if (state.snap) renderChart(state.snap);
+  });
+
+  els.clearOffendersBtn.addEventListener("click", async () => {
+    await postJson("/api/offenders/clear", {});
+    showToast("Session offender history cleared.");
   });
 
   els.searchInput.addEventListener("input", () => {
@@ -711,7 +884,7 @@
   });
   els.chartCanvas.addEventListener("mouseleave", () => els.chartTooltip.classList.add("hidden"));
   window.addEventListener("resize", () => {
-    if (state.snap) renderChart(state.snap.timeline);
+    if (state.snap) renderChart(state.snap);
   });
 
   function connectSSE() {

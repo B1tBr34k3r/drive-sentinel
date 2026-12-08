@@ -114,7 +114,12 @@ class ServerIntegrationTests(unittest.TestCase):
                 frame = json.loads(first_line[6:])
                 self.assertIn("summary", frame)
 
-            # 7. Shutdown endpoint
+            # 7. Clear offenders endpoint
+            req_clr = urllib.request.Request(f"{base}/api/offenders/clear", data=b"{}", method="POST")
+            with urllib.request.urlopen(req_clr, timeout=3) as resp:
+                self.assertTrue(json.loads(resp.read().decode("utf-8"))["cleared"])
+
+            # 8. Shutdown endpoint
             req_shut = urllib.request.Request(f"{base}/api/shutdown", data=b"{}", method="POST")
             with urllib.request.urlopen(req_shut, timeout=3) as resp:
                 shut = json.loads(resp.read().decode("utf-8"))

@@ -61,6 +61,7 @@
       </div>
     </header>
 
+    <!-- Instantaneous Main KPI Displayer (Unchanged real-time read/write view) -->
     <section class="kpi-grid">
       <div class="kpi-card kpi-write">
         <div class="kpi-label" id="kpiWriteLabel">Physical SSD Write Rate</div>
@@ -86,16 +87,75 @@
 
     <section id="drivesBar" class="drives-grid"></section>
 
+    <!-- Separate Sustained SSD Health Baseline & TBW Consumption Area -->
+    <section id="baselinePanel" class="panel baseline-panel">
+      <div class="panel-header">
+        <div>
+          <div class="brand-row">
+            <h2>Sustained SSD Wear &amp; Health Baseline</h2>
+            <span id="baseStatusChip" class="chip chip-ok">HEALTHY</span>
+          </div>
+          <p id="baseSummary" class="panel-sub">Measuring sustained 5-minute &amp; session averages (ignores brief bursts).</p>
+        </div>
+        <div class="baseline-thresholds mono">
+          <span class="chip chip-ok">OK &lt; 256 KB/s (&lt; 22 GB/day)</span>
+          <span class="chip chip-warn">Watch 256 KB/s &ndash; 1 MB/s</span>
+          <span class="chip chip-crit">Harmful &gt; 1 MB/s (&gt; 86 GB/day)</span>
+        </div>
+      </div>
+      <div class="baseline-grid">
+        <div class="base-stat">
+          <div class="base-k">Sustained Write Pace (5m avg)</div>
+          <div id="baseSustWrite" class="base-v mono">0 B/s</div>
+          <div id="baseSessAvgWrite" class="base-sub mono">Session avg: 0 B/s (0 B total)</div>
+        </div>
+        <div class="base-stat">
+          <div class="base-k">Sustained Read Pace (5m avg)</div>
+          <div id="baseSustRead" class="base-v mono">0 B/s</div>
+          <div id="baseSessAvgRead" class="base-sub mono">Session avg: 0 B/s (0 B total)</div>
+        </div>
+        <div class="base-stat">
+          <div class="base-k">Projected TBW Consumed at This Pace</div>
+          <div id="baseTbwDay" class="base-v mono">0.0 GB / day</div>
+          <div id="baseTbwLong" class="base-sub mono">0.00 TB/mo &middot; 0.00 TB/yr</div>
+        </div>
+        <div class="base-stat">
+          <div class="base-k">600 TBW Endurance Impact</div>
+          <div id="baseEndurance" class="base-v mono">Minimal wear</div>
+          <div class="base-sub">Time to consume 600 TBW if sustained 24/7</div>
+        </div>
+      </div>
+      <div class="baseline-meter-wrap">
+        <div class="baseline-meter">
+          <div id="baseMeterFill" class="baseline-meter-fill" style="width:0%"></div>
+          <div class="baseline-marker marker-ok" title="256 KB/s Healthy Background Limit"></div>
+          <div class="baseline-marker marker-harm" title="1 MB/s Harmful Sustained Limit"></div>
+        </div>
+        <div class="baseline-meter-labels mono">
+          <span>0 B/s</span>
+          <span>256 KB/s (OK)</span>
+          <span>1 MB/s (Harmful)</span>
+          <span>5+ MB/s (Heavy Burn)</span>
+        </div>
+      </div>
+    </section>
+
     <section class="panel chart-panel">
       <div class="panel-header">
         <div>
-          <h2>Live Physical Disk Throughput Timeline</h2>
-          <p class="panel-sub">Real SSD hardware write &amp; read activity. Shaded amber bands mark idle intervals &mdash; activity here flags background SSD burners.</p>
+          <h2>Physical Disk Throughput Timeline</h2>
+          <p class="panel-sub">Real SSD hardware write &amp; read activity. Shaded amber bands mark idle intervals &mdash; activity here highlights silent SSD burners.</p>
         </div>
-        <div class="legend">
-          <span class="leg-item"><i class="dot dot-write"></i>SSD Write/s</span>
-          <span class="leg-item"><i class="dot dot-read"></i>SSD Read/s</span>
-          <span class="leg-item"><i class="dot dot-idle"></i>User Idle</span>
+        <div class="chart-controls">
+          <div class="segmented" role="group" aria-label="Chart range">
+            <button id="chartLiveBtn" class="seg-btn active" type="button">5m Live (1s)</button>
+            <button id="chartHistBtn" class="seg-btn" type="button">6h History (30s avg)</button>
+          </div>
+          <div class="legend">
+            <span class="leg-item"><i class="dot dot-write"></i>SSD Write/s</span>
+            <span class="leg-item"><i class="dot dot-read"></i>SSD Read/s</span>
+            <span class="leg-item"><i class="dot dot-idle"></i>User Idle</span>
+          </div>
         </div>
       </div>
       <div class="chart-wrap">
@@ -108,8 +168,8 @@
       <div class="panel">
         <div class="panel-header">
           <div>
-            <h2>SSD Eaters &amp; Bad-Acting Processes</h2>
-            <p class="panel-sub">Differentiates processes visibly burning SSD bandwidth from tiny-op log loops, idle hammers, and pipe/RAM-only I/O.</p>
+            <h2>Active SSD Eaters &amp; Bad Actors (Live Now)</h2>
+            <p class="panel-sub">Processes currently exhibiting runaway loops, idle hammering, or heavy SSD bandwidth use.</p>
           </div>
           <span id="suspectCountBadge" class="chip chip-muted">0 flagged</span>
         </div>
@@ -122,13 +182,30 @@
         <div class="panel-header">
           <div>
             <h2>Incident Log &amp; Allowlist</h2>
-            <p class="panel-sub">Stored strictly in memory (zero SSD writes). Export whenever needed.</p>
+            <p class="panel-sub">Timestamped escalation history stored strictly in memory.</p>
           </div>
         </div>
         <div id="allowlistBar" class="allowlist-bar hidden"></div>
         <div id="eventFeed" class="event-feed">
           <div class="empty-state">No warning or critical write anomalies recorded yet this session.</div>
         </div>
+      </div>
+    </section>
+
+    <!-- Persistent Session Offenders & Heavy Writers Ledger (Survives process stopping writes or exiting) -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="brand-row">
+            <h2>Session Offenders &amp; Heavy Writers Ledger</h2>
+            <span id="offenderCountBadge" class="chip chip-muted">0 recorded</span>
+          </div>
+          <p class="panel-sub">Remembers every flagged bad actor or heavy writer (&ge; 50 MB) for the entire session &mdash; even after it stops writing or exits, including how long it wrote heavily.</p>
+        </div>
+        <button id="clearOffendersBtn" class="btn btn-sm btn-ghost" title="Clear past offender history from memory">Clear History</button>
+      </div>
+      <div id="offenderList" class="offender-list">
+        <div class="empty-state">No past or current bad actors / heavy writers (&ge; 50 MB) recorded yet this session. Leave running while away to catch intermittent processes.</div>
       </div>
     </section>
 
@@ -164,8 +241,8 @@
               <th data-sort="write_bps" class="num">Write / s</th>
               <th data-sort="avg_write_bps_1m" class="num">1m Avg Write</th>
               <th data-sort="projected_gb_day" class="num">Est. GB/Day</th>
+              <th data-sort="high_write_seconds" class="num">High-Write Time</th>
               <th data-sort="write_ops_sec" class="num">Write Ops/s</th>
-              <th data-sort="write_duty_cycle" class="num">Duty %</th>
               <th data-sort="session_write_bytes" class="num">Session Written</th>
               <th data-sort="idle_write_bytes" class="num">Idle Written</th>
               <th class="actions-col">Actions</th>

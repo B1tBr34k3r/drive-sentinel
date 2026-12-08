@@ -20,7 +20,7 @@ Rather than writing a one-off NVIDIA script, **Drive Sentinel** was built to mon
 
 ## Download & Quick Start (Windows x64 — v1.0)
 
-1. Go to the [**Releases (v1.0)**](https://github.com/B1tBr34k3r/drive-sentinel/releases/tag/v1.0) page and download **`DriveSentinel.exe`**.
+1. Go to the [**Releases**](https://github.com/B1tBr34k3r/drive-sentinel/releases) page and download **`DriveSentinel.exe`** (latest release).
 2. Double-click **`DriveSentinel.exe`** (no Python install or `pip` packages needed).
 3. It opens in a clean standalone dark-mode app window (`Edge`/`Chrome`/`Brave` `--app` mode, or your default browser).
 4. *(Recommended)* Click **`Enable Kernel Mode (Admin)`** in the top bar and approve UAC to unlock **Resource Monitor (`resmon`)–grade Kernel ETW Disk I/O** and full file-path attribution across protected services.
@@ -48,6 +48,12 @@ Each process is tracked safely by `(pid, create_time)` (surviving PID reuse) in 
 - **`IDLE_HAMMER`:** Flags processes that continue writing while keyboard/mouse input is idle (`GetLastInputInfo`), evaluated over the recent 120-sample idle window so stale scores decay cleanly once writes stop.
 - **`PIPE_OR_CACHED`:** In Standard mode, if a process shows high logical I/O while real `PhysicalDisk(_Total)` writes are `< 24 KB/s`, Drive Sentinel tags it `PIPE_OR_CACHED` instead of falsely alarming on pipe/IPC or RAM-cached activity.
 - **`SELF` & `KERNEL` Exclusions:** Both the PyInstaller bootloader parent PID and worker PID are tagged `SELF` and excluded from alerts; kernel placeholders (`PID 0` / `PID 4`) are tagged `KERNEL`.
+
+### 3. Away-for-Hours Forensics & Sustained Wear Baseline (v1.1)
+
+- **Sustained SSD Wear & TBW Baseline Panel:** Uses rolling 5-minute and session averages (not instantaneous bursts) to compare your system against clear thresholds (**OK** `< 256 KB/s` ≈ `< 22 GB/day`, **Watch** `256 KB/s – 1 MB/s`, **Harmful** `> 1 MB/s` ≈ `> 86 GB/day`), projecting daily/monthly/yearly TBW consumption and years to consume a 600 TBW SSD rating.
+- **Session Offenders & Heavy Writers Ledger (`SessionOffender`):** Retains every flagged bad actor or heavy writer (`>= 50 MB` total) in RAM for the whole session — even after it stops writing or **`EXITED`** hours earlier — tracking **Total Written**, **Idle Written**, **High-Write Duration** (exact active time spent writing heavily), **Peak Rate**, and written file paths.
+- **Multi-Hour Chart Toggle:** Switch seamlessly between **`5m Live (1s)`** and **`6h History (30s avg)`** without leaving the dashboard.
 
 ### 3. Zero Self-Harm RAM-Only Design
 
